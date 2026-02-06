@@ -1,0 +1,40 @@
+const express = require('express');
+const router = express.Router();
+const alumniController = require('../controllers/alumniController');
+const verifyToken = require('../middleware/auth');
+const authorize = require('../middleware/authorize');
+
+/**
+ * @route   GET /api/alumni
+ * @desc    Get all alumni with pagination and filtering
+ * @auth    Required
+ * @query   { page, limit, search, specialization, industry }
+ * @returns { success, data, pagination }
+ */
+router.get('/', verifyToken, alumniController.getAlumni);
+
+/**
+ * @route   GET /api/alumni/:id
+ * @desc    Get single alumni profile
+ * @auth    Required
+ * @returns { success, alumni }
+ */
+router.get('/:id', verifyToken, alumniController.getAlumniDetail);
+
+/**
+ * @route   GET /api/alumni/stats
+ * @desc    Get alumni statistics
+ * @auth    Required, Admin only
+ * @returns { success, stats }
+ */
+router.get('/stats/all', verifyToken, authorize('admin'), alumniController.getAlumniStats);
+
+/**
+ * @route   PUT /api/alumni/:id/approve
+ * @desc    Approve alumni as mentor
+ * @auth    Required, Admin only
+ * @returns { success, message }
+ */
+router.put('/:id/approve', verifyToken, authorize('admin'), alumniController.approveMentor);
+
+module.exports = router;
