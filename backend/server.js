@@ -20,6 +20,7 @@ const sessionRoutes = require('./routes/sessionRoutes');
 const resourceRoutes = require('./routes/resourceRoutes');
 const feedbackRoutes = require('./routes/feedbackRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const messageRoutes = require('./routes/messageRoutes');
 
 // Import middleware
 const verifyToken = require('./middleware/auth');
@@ -61,6 +62,7 @@ app.use('/api/session', sessionRoutes);
 app.use('/api/resource', resourceRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/messages', messageRoutes);
 
 // Protected route example
 app.get('/api/protected', verifyToken, (req, res) => {

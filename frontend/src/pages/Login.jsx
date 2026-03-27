@@ -41,9 +41,9 @@ export default function Login() {
 
     if (result.success) {
       const dashboardPath = {
-        student: '/student-dashboard',
-        alumni: '/alumni-dashboard',
-        admin: '/admin-dashboard'
+        student: '/student/dashboard',
+        alumni: '/alumni/dashboard',
+        admin: '/admin/dashboard'
       }[result.user.role] || '/';
       navigate(dashboardPath);
     } else {

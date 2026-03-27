@@ -21,6 +21,22 @@ exports.getProfile = async (req, res, next) => {
     // Try to get from in-memory storage first (demo mode)
     const userProfile = userProfiles[userId];
     const alumniProfile = alumniProfiles[userId];
+
+    let dbProfileData = null;
+    let dbAlumniData = null;
+    
+    try {
+      const dbProfile = await Profile.findOne({ where: { user_id: userId } });
+      dbProfileData = dbProfile ? dbProfile.get({ plain: true }) : null;
+      
+      // For alumni users, also fetch from alumni table
+      if (req.user.role === 'alumni' || (req.user.id !== userId && req.params.id)) {
+        const dbAlumni = await Alumni.findOne({ where: { user_id: userId } });
+        dbAlumniData = dbAlumni ? dbAlumni.get({ plain: true }) : null;
+      }
+    } catch (dbError) {
+      // Database might be unavailable in demo mode.
+    }
     
     // Get user from demo users or create minimal user object for registered users
     let user = demoUsers[userId];
@@ -42,16 +58,47 @@ exports.getProfile = async (req, res, next) => {
       });
     }
 
+    // Initialize or normalize profile with all fields
+    const profileDefaults = {
+      user_id: user.id,
+      bio: '',
+      skills: [],
+      company: '',
+      designation: '',
+      phone: '',
+      location: '',
+      department: '',
+      year_of_passing: '',
+      area_of_interest: '',
+      specialization: '',
+      linkedin_url: '',
+      resume_url: ''
+    };
+
+    const profile = {
+      ...profileDefaults,
+      ...(userProfile || {}),
+      ...(dbProfileData || {})
+    };
+
+    // Prepare response object
+    const responseData = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      Profile: profile,
+      AlumniProfile: alumniProfile || null
+    };
+
+    // Add Alumni data from alumni table (for frontend AlumniProfilePage)
+    if (dbAlumniData) {
+      responseData.Alumni = dbAlumniData;
+    }
+
     res.json({
       success: true,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        Profile: userProfile || null,
-        AlumniProfile: alumniProfile || null
-      }
+      user: responseData
     });
   } catch (error) {
     console.error('Get profile error:', error);
@@ -68,6 +115,7 @@ exports.getProfile = async (req, res, next) => {
 exports.updateProfile = async (req, res) => {
   try {
     if (!req.user || !req.user.id) {
+      console.error('Auth failed - no user in request');
       return res.status(401).json({
         success: false,
         message: 'Authentication required'
@@ -75,10 +123,14 @@ exports.updateProfile = async (req, res) => {
     }
 
     const userId = req.user.id;
-    const { bio, skills, company, designation, phone, location } = req.body;
+    console.log(`\n=== UPDATE PROFILE FOR USER ${userId} ===`);
+    console.log('Request body:', JSON.stringify(req.body));
+    
+    const { bio, skills, company, designation, phone, location, department, year_of_passing, area_of_interest, specialization, linkedin_url, resume_url } = req.body;
 
     // Initialize profile if doesn't exist
     if (!userProfiles[userId]) {
+      console.log(`Creating new profile for user ${userId}`);
       userProfiles[userId] = {
         user_id: userId,
         bio: '',
@@ -86,7 +138,13 @@ exports.updateProfile = async (req, res) => {
         company: '',
         designation: '',
         phone: '',
-        location: ''
+        location: '',
+        department: '',
+        year_of_passing: '',
+        area_of_interest: '',
+        specialization: '',
+        linkedin_url: '',
+        resume_url: ''
       };
     }
 
@@ -105,6 +163,34 @@ exports.updateProfile = async (req, res) => {
     userProfiles[userId].designation = (designation || '').toString();
     userProfiles[userId].phone = (phone || '').toString();
     userProfiles[userId].location = (location || '').toString();
+    userProfiles[userId].department = (department || '').toString();
+    userProfiles[userId].year_of_passing = (year_of_passing || '').toString();
+    userProfiles[userId].area_of_interest = (area_of_interest || '').toString();
+    userProfiles[userId].specialization = (specialization || '').toString();
+    userProfiles[userId].linkedin_url = (linkedin_url || '').toString();
+    userProfiles[userId].resume_url = (resume_url || '').toString();
+
+    console.log(`Updated profile:`, JSON.stringify(userProfiles[userId]));
+
+    try {
+      await Profile.upsert({
+        user_id: userId,
+        bio: userProfiles[userId].bio,
+        skills: userProfiles[userId].skills,
+        company: userProfiles[userId].company,
+        designation: userProfiles[userId].designation,
+        phone: userProfiles[userId].phone,
+        location: userProfiles[userId].location,
+        department: userProfiles[userId].department,
+        year_of_passing: userProfiles[userId].year_of_passing,
+        area_of_interest: userProfiles[userId].area_of_interest,
+        specialization: userProfiles[userId].specialization,
+        linkedin_url: userProfiles[userId].linkedin_url,
+        resume_url: userProfiles[userId].resume_url
+      });
+    } catch (dbError) {
+      // Ignore database errors in demo mode.
+    }
 
     // If user is alumni, update alumni profile
     if (req.user.role === 'alumni') {
@@ -124,6 +210,8 @@ exports.updateProfile = async (req, res) => {
       alumniProfiles[userId].industry = (industry || '').toString();
       alumniProfiles[userId].experience_years = parseInt(experience_years) || 0;
       alumniProfiles[userId].specialization = (specialization || '').toString();
+      
+      console.log(`Updated alumni profile:`, JSON.stringify(alumniProfiles[userId]));
     }
 
     // Get the updated user data
@@ -137,6 +225,8 @@ exports.updateProfile = async (req, res) => {
       AlumniProfile: alumniProfiles[userId] || null
     };
 
+    console.log(`Sending response:`, JSON.stringify(response));
+    
     return res.json({
       success: true,
       message: 'Profile updated successfully',

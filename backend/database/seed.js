@@ -102,10 +102,10 @@ const seedDatabase = async () => {
     const requests = [];
     for (let i = 0; i < students.length; i++) {
       for (let j = 0; j < 2; j++) {
-        const alumni = alumni[(i + j) % alumni.length];
+        const selectedAlumnus = alumni[(i + j) % alumni.length];
         const request = await MentorshipRequest.create({
           student_id: students[i].id,
-          alumni_id: alumni.id,
+          alumni_id: selectedAlumnus.id,
           message: `I'm interested in learning ${specializations[(i + j) % specializations.length]} from your expertise.`,
           status: j === 0 ? 'accepted' : 'pending'
         });
@@ -190,5 +190,10 @@ const seedDatabase = async () => {
     process.exit(1);
   }
 };
+
+// Run if called directly
+if (require.main === module) {
+  seedDatabase();
+}
 
 module.exports = seedDatabase;

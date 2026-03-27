@@ -20,6 +20,8 @@ export const profileAPI = {
 export const alumniAPI = {
   getAlumni: (params) => axiosInstance.get('/alumni', { params }),
   getAlumniDetail: (id) => axiosInstance.get(`/alumni/${id}`),
+  getAlumniProfile: (userId) => axiosInstance.get(`/alumni/profile/${userId}`),
+  updateAlumni: (id, data) => axiosInstance.put(`/alumni/${id}`, data),
   getAlumniStats: () => axiosInstance.get('/alumni/stats/all'),
   approveMentor: (id) => axiosInstance.put(`/alumni/${id}/approve`)
 };
@@ -75,3 +77,13 @@ export const adminAPI = {
   getHealthReport: () => axiosInstance.get('/admin/health'),
   getMentorshipReport: (params) => axiosInstance.get('/admin/mentorship/report', { params })
 };
+
+// Message API calls
+export const messageAPI = {
+  sendMessage: (data) => axiosInstance.post('/messages', data),
+  getConversations: () => axiosInstance.get('/messages/conversations'),
+  getConversation: (userId) => axiosInstance.get(`/messages/${userId}`),
+  markAsRead: (senderId) => axiosInstance.put(`/messages/${senderId}/read`),
+  deleteMessage: (id) => axiosInstance.delete(`/messages/${id}`)
+};
+

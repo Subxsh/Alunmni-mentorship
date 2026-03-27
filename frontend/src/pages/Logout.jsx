@@ -8,7 +8,7 @@ export default function Logout() {
 
   useEffect(() => {
     logout();
-    setTimeout(() => navigate('/'), 1000);
+    setTimeout(() => navigate('/login'), 500);
   }, [logout, navigate]);
 
   return (

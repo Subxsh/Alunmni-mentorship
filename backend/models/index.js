@@ -1,19 +1,43 @@
 const sequelize = require('../config/database');
 const User = require('./User');
+const Student = require('./Student');
+const Alumni = require('./Alumni');
+const Admin = require('./Admin');
 const Profile = require('./Profile');
 const AlumniProfile = require('./AlumniProfile');
 const MentorshipRequest = require('./MentorshipRequest');
 const Session = require('./Session');
 const Resource = require('./Resource');
 const Feedback = require('./Feedback');
+const Message = require('./Message');
 
-// Define associations
+// =====================================================
+// NEW ARCHITECTURE ASSOCIATIONS
+// =====================================================
+// User -> Student (1:1)
+User.hasOne(Student, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+Student.belongsTo(User, { foreignKey: 'user_id' });
+
+// User -> Alumni (1:1)
+User.hasOne(Alumni, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+Alumni.belongsTo(User, { foreignKey: 'user_id' });
+
+// User -> Admin (1:1)
+User.hasOne(Admin, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+Admin.belongsTo(User, { foreignKey: 'user_id' });
+
+// =====================================================
+// LEGACY ASSOCIATIONS (for backward compatibility)
+// =====================================================
 User.hasOne(Profile, { foreignKey: 'user_id', onDelete: 'CASCADE' });
 Profile.belongsTo(User, { foreignKey: 'user_id' });
 
 User.hasOne(AlumniProfile, { foreignKey: 'user_id', onDelete: 'CASCADE' });
 AlumniProfile.belongsTo(User, { foreignKey: 'user_id' });
 
+// =====================================================
+// MENTORSHIP, SESSIONS, RESOURCES, FEEDBACK
+// =====================================================
 // Mentorship Request associations
 User.hasMany(MentorshipRequest, { foreignKey: 'student_id', as: 'mentorshipRequestsAsStudent' });
 User.hasMany(MentorshipRequest, { foreignKey: 'alumni_id', as: 'mentorshipRequestsAsAlumni' });
@@ -42,13 +66,23 @@ User.hasMany(Feedback, { foreignKey: 'to_user_id', as: 'feedbackReceived' });
 Feedback.belongsTo(User, { foreignKey: 'from_user_id', as: 'fromUser' });
 Feedback.belongsTo(User, { foreignKey: 'to_user_id', as: 'toUser' });
 
+// Message associations
+User.hasMany(Message, { foreignKey: 'sender_id', as: 'sentMessages' });
+User.hasMany(Message, { foreignKey: 'receiver_id', as: 'receivedMessages' });
+Message.belongsTo(User, { foreignKey: 'sender_id', as: 'sender' });
+Message.belongsTo(User, { foreignKey: 'receiver_id', as: 'receiver' });
+
 module.exports = {
   sequelize,
   User,
+  Student,
+  Alumni,
+  Admin,
   Profile,
   AlumniProfile,
   MentorshipRequest,
   Session,
   Resource,
-  Feedback
+  Feedback,
+  Message
 };

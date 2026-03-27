@@ -21,7 +21,7 @@ export const ProtectedRoute = ({ children, requiredRole }) => {
   }
 
   if (requiredRole && user?.role !== requiredRole) {
-    return <Navigate to="/unauthorized" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   return children;
@@ -45,9 +45,9 @@ export const PublicRoute = ({ children }) => {
   if (isAuthenticated) {
     // Redirect to appropriate dashboard based on role
     const dashboardPath = {
-      student: '/student-dashboard',
-      alumni: '/alumni-dashboard',
-      admin: '/admin-dashboard'
+      student: '/student/dashboard',
+      alumni: '/alumni/dashboard',
+      admin: '/admin/dashboard'
     }[user?.role] || '/';
 
     return <Navigate to={dashboardPath} replace />;

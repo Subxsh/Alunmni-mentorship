@@ -37,6 +37,30 @@ const Profile = sequelize.define('Profile', {
     type: DataTypes.STRING,
     allowNull: true
   },
+  department: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  year_of_passing: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  area_of_interest: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  specialization: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  linkedin_url: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  resume_url: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
   profile_picture: {
     type: DataTypes.STRING,
     allowNull: true

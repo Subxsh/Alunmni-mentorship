@@ -132,7 +132,11 @@ exports.rejectRequest = async (req, res, next) => {
     const alumniId = req.user.id;
 
     const request = await MentorshipRequest.findOne({
-      where: { id, alumni_id: alumniId, status: 'pending' }
+      where: {
+        id,
+        alumni_id: alumniId,
+        status: { [Op.in]: ['pending', 'accepted'] }
+      }
     });
 
     if (!request) {
@@ -148,9 +152,17 @@ exports.rejectRequest = async (req, res, next) => {
       responded_at: new Date()
     });
 
+    const wasAccepted = request.status === 'accepted';
+
+    await request.update({
+      status: 'rejected',
+      rejection_reason: rejection_reason || (wasAccepted ? 'Cancelled after acceptance by alumni' : 'Declined'),
+      responded_at: new Date()
+    });
+
     res.json({
       success: true,
-      message: 'Mentorship request rejected',
+      message: wasAccepted ? 'Mentorship cancelled successfully' : 'Mentorship request rejected',
       request
     });
   } catch (error) {

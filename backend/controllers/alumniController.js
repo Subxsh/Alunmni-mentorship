@@ -1,4 +1,67 @@
-const { User, AlumniProfile, Profile } = require('../models');
+// GET /api/alumni/profile/:userId
+exports.getAlumniProfileFields = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const [result] = await sequelize.query(
+      `SELECT u.name, u.email, a.company, a.designation, a.years_of_experience, a.place, a.specialization, a.passout_year
+       FROM users u
+       LEFT JOIN alumni a ON u.id = a.user_id
+       WHERE u.id = ?`,
+      { replacements: [userId], type: sequelize.QueryTypes.SELECT }
+    );
+    if (!result) return res.status(404).json({ success: false, message: 'Profile not found' });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Error fetching profile', error: err.message });
+  }
+};
+// Update alumni table fields directly (admin or alumni)
+exports.updateAlumniProfileFields = async (req, res, next) => {
+  try {
+    const { userId } = req.params;
+    // Only allow alumni themselves or admin to update
+    const requester = req.user;
+    if (!requester || (parseInt(userId) !== requester.id && requester.role !== 'admin')) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to update this profile'
+      });
+    }
+
+    // Get or create alumni record
+    let [alumni, created] = await require('../models').Alumni.findOrCreate({
+      where: { user_id: userId },
+      defaults: { user_id: userId }
+    });
+
+    // Update alumni table fields
+    const { company, designation, years_of_experience, place, specialization, passout_year } = req.body;
+    const updates = {};
+    if (company !== undefined) updates.company = company;
+    if (designation !== undefined) updates.designation = designation;
+    if (years_of_experience !== undefined) updates.years_of_experience = parseInt(years_of_experience) || 0;
+    if (place !== undefined) updates.place = place;
+    if (specialization !== undefined) updates.specialization = specialization;
+    if (passout_year !== undefined) updates.passout_year = parseInt(passout_year) || null;
+
+    await alumni.update(updates);
+    await alumni.reload({ include: [{ model: require('../models').User, attributes: ['id', 'name', 'email', 'role'] }] });
+
+    return res.json({
+      success: true,
+      message: 'Alumni profile updated successfully',
+      alumni
+    });
+  } catch (error) {
+    console.error('Error updating alumni profile:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update alumni profile',
+      error: error.message
+    });
+  }
+};
+const { User, Alumni, Student, Admin, AlumniProfile, Profile, sequelize } = require('../models');
 const { Op } = require('sequelize');
 
 // Demo alumni data for when database is not connected
@@ -157,48 +220,109 @@ const demoAlumni = [
 
 /**
  * Get all alumni with pagination and filtering
+ * NEW ARCHITECTURE: Uses `alumni` table with JOIN to `users` table
  */
 exports.getAlumni = async (req, res, next) => {
   try {
+    const hasLegacyFilters = ['page', 'limit', 'search', 'specialization', 'industry'].some(
+      (key) => req.query[key] !== undefined && req.query[key] !== ''
+    );
+
+    // NEW ARCHITECTURE: Simple directory query (Alumni JOIN User)
+    if (!hasLegacyFilters) {
+      const directoryAlumni = await Alumni.findAll({
+        include: [
+          {
+            model: User,
+            attributes: ['name', 'email', 'is_active'],
+            where: { is_active: true }
+          }
+        ],
+        attributes: [
+          'id',
+          'user_id',
+          'company',
+          'designation',
+          'years_of_experience',
+          'place',
+          'specialization',
+          'passout_year'
+        ],
+        order: [[User, 'name', 'ASC']],
+        raw: true,
+        nest: true
+      });
+
+      // Format response for frontend
+      const formattedAlumni = directoryAlumni.map((item) => ({
+        id: item.id,
+        user_id: item.user_id,
+        name: item.User.name,
+        email: item.User.email,
+        company: item.company,
+        designation: item.designation,
+        years_of_experience: item.years_of_experience,
+        place: item.place,
+        specialization: item.specialization,
+        passout_year: item.passout_year
+      }));
+
+      return res.json(formattedAlumni);
+    }
+
+    // LEGACY SUPPORT: Filtered/paginated query using old structure
     const { page = 1, limit = 10, search, specialization, industry } = req.query;
     const offset = (page - 1) * limit;
 
-    // Filter demo alumni
-    let filtered = [...demoAlumni];
+    // Build where clause for filtering
+    const where = { role: 'alumni', is_active: true };
+    const alumniWhere = {};
 
     if (search) {
-      const searchLower = search.toLowerCase();
-      filtered = filtered.filter(alum =>
-        alum.name.toLowerCase().includes(searchLower) ||
-        alum.email.toLowerCase().includes(searchLower)
-      );
+      where[Op.or] = [
+        { name: { [Op.like]: `%${search}%` } },
+        { email: { [Op.like]: `%${search}%` } }
+      ];
     }
 
     if (specialization) {
-      filtered = filtered.filter(alum =>
-        alum.AlumniProfile?.specialization?.toLowerCase().includes(specialization.toLowerCase())
-      );
+      alumniWhere.specialization = { [Op.like]: `%${specialization}%` };
     }
 
     if (industry) {
-      filtered = filtered.filter(alum =>
-        alum.AlumniProfile?.industry?.toLowerCase().includes(industry.toLowerCase())
-      );
+      alumniWhere.industry = { [Op.like]: `%${industry}%` };
     }
 
-    // Apply pagination
-    const total = filtered.length;
-    const paginated = filtered.slice(offset, offset + parseInt(limit));
+    // Query database
+    const { count, rows } = await User.findAndCountAll({
+      where,
+      include: [
+        {
+          model: Profile,
+          attributes: ['bio', 'skills', 'company', 'designation', 'phone', 'location', 'linkedin_url']
+        },
+        {
+          model: AlumniProfile,
+          where: Object.keys(alumniWhere).length > 0 ? alumniWhere : undefined,
+          required: true,
+          attributes: ['graduation_year', 'industry', 'experience_years', 'specialization', 'mentoring_capacity', 'is_mentor_approved']
+        }
+      ],
+      limit: parseInt(limit),
+      offset: offset,
+      distinct: true,
+      attributes: ['id', 'name', 'email', 'role', 'is_active', 'created_at']
+    });
 
     return res.json({
       success: true,
-      data: paginated,
-      total: total,
+      data: rows,
+      total: count,
       pagination: {
-        total: total,
+        total: count,
         page: parseInt(page),
         limit: parseInt(limit),
-        pages: Math.ceil(total / limit)
+        pages: Math.ceil(count / limit)
       }
     });
   } catch (error) {
@@ -218,8 +342,20 @@ exports.getAlumniDetail = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    // Try to find in demo alumni
-    const alumni = demoAlumni.find(alum => alum.id === parseInt(id));
+    const alumni = await User.findOne({
+      where: { id, role: 'alumni' },
+      include: [
+        {
+          model: Profile,
+          attributes: ['bio', 'skills', 'company', 'designation', 'phone', 'location', 'linkedin_url', 'profile_picture']
+        },
+        {
+          model: AlumniProfile,
+          attributes: ['graduation_year', 'industry', 'experience_years', 'specialization', 'mentoring_capacity', 'availability', 'is_mentor_approved']
+        }
+      ],
+      attributes: ['id', 'name', 'email', 'role', 'is_active', 'created_at']
+    });
 
     if (!alumni) {
       return res.status(404).json({
@@ -246,26 +382,30 @@ exports.getAlumniDetail = async (req, res, next) => {
  */
 exports.getAlumniStats = async (req, res, next) => {
   try {
-    // Demo mode stats calculation
-    const totalAlumni = demoAlumni.length;
-
-    const alumniByIndustry = {};
-    demoAlumni.forEach(alum => {
-      const industry = alum.AlumniProfile?.industry || 'Other';
-      alumniByIndustry[industry] = (alumniByIndustry[industry] || 0) + 1;
+    const totalAlumni = await User.count({
+      where: { role: 'alumni', is_active: true }
     });
 
-    const alumniByIndustryArray = Object.entries(alumniByIndustry).map(([industry, count]) => ({
-      industry,
-      count
-    }));
+    const approvedMentors = await AlumniProfile.count({
+      where: { is_mentor_approved: true }
+    });
+
+    // Get alumni grouped by industry
+    const alumniByIndustry = await AlumniProfile.findAll({
+      attributes: [
+        'industry',
+        [sequelize.fn('COUNT', sequelize.col('industry')), 'count']
+      ],
+      group: ['industry'],
+      raw: true
+    });
 
     return res.json({
       success: true,
       stats: {
         totalAlumni,
-        approvedMentors: totalAlumni,
-        alumniByIndustry: alumniByIndustryArray
+        approvedMentors,
+        alumniByIndustry
       }
     });
   } catch (error) {
@@ -278,25 +418,90 @@ exports.getAlumniStats = async (req, res, next) => {
 };
 
 /**
- * Approve alumni as mentor (admin only)
+ * Update alumni profile
  */
-exports.approveMentor = async (req, res, next) => {
+exports.updateAlumni = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const userId = req.user?.id;
 
-    const alumni = demoAlumni.find(alum => alum.id === parseInt(id));
+    // Ensure user can only update their own profile
+    if (parseInt(id) !== userId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to update this profile'
+      });
+    }
 
-    if (!alumni) {
+    // Verify user is alumni
+    const user = await User.findOne({
+      where: { id, role: 'alumni' }
+    });
+
+    if (!user) {
       return res.status(404).json({
         success: false,
         message: 'Alumni not found'
       });
     }
 
-    // In demo mode, just mark as mentor approved
-    if (alumni.AlumniProfile) {
-      alumni.AlumniProfile.is_mentor_approved = true;
+    // Get or create alumni record
+    let [alumni, created] = await Alumni.findOrCreate({
+      where: { user_id: id },
+      defaults: { user_id: id }
+    });
+
+    // Update alumni table fields
+    const { company, designation, years_of_experience, place, specialization, passout_year } = req.body;
+
+    const updates = {};
+    if (company !== undefined) updates.company = company;
+    if (designation !== undefined) updates.designation = designation;
+    if (years_of_experience !== undefined) updates.years_of_experience = parseInt(years_of_experience) || 0;
+    if (place !== undefined) updates.place = place;
+    if (specialization !== undefined) updates.specialization = specialization;
+    if (passout_year !== undefined) updates.passout_year = parseInt(passout_year) || null;
+
+    await alumni.update(updates);
+
+    // Reload to get fresh data
+    await alumni.reload({ include: [{ model: User, attributes: ['id', 'name', 'email', 'role'] }] });
+
+    return res.json({
+      success: true,
+      message: 'Alumni profile updated successfully',
+      alumni
+    });
+  } catch (error) {
+    console.error('Error updating alumni profile:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update alumni profile',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * Approve alumni as mentor (admin only)
+ */
+exports.approveMentor = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const alumniProfile = await AlumniProfile.findOne({
+      where: { user_id: id }
+    });
+
+    if (!alumniProfile) {
+      return res.status(404).json({
+        success: false,
+        message: 'Alumni profile not found'
+      });
     }
+
+    alumniProfile.is_mentor_approved = true;
+    await alumniProfile.save();
 
     return res.json({
       success: true,

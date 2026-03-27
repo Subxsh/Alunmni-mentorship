@@ -212,7 +212,7 @@ export default function Home() {
         </Section>
 
         {/* Featured Alumni Section */}
-        <Section title="🌟 Featured Alumni Mentors" className="mb-3xl">
+        {/* <Section title="🌟 Featured Alumni Mentors" className="mb-3xl">
           {loading ? (
             <div className="spinner"></div>
           ) : featuredAlumni.length === 0 ? (
@@ -293,7 +293,7 @@ export default function Home() {
               </div>
             </>
           )}
-        </Section>
+        </Section> */}
         {/* Features Section */}
         <Section id="features" title="Why Join Our Community?" className="mb-3xl">
           <div className="grid grid-3">

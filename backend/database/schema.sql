@@ -10,57 +10,74 @@ DROP DATABASE IF EXISTS alumni_portal;
 CREATE DATABASE alumni_portal;
 USE alumni_portal;
 
--- Users table
+-- =====================================================
+-- 1. CENTRAL USERS TABLE (AUTHENTICATION)
+-- =====================================================
 CREATE TABLE users (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(255) NOT NULL,
-  email VARCHAR(255) NOT NULL UNIQUE,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(100) NOT NULL UNIQUE,
   password VARCHAR(255) NOT NULL,
-  role ENUM('student', 'alumni', 'admin') DEFAULT 'student',
+  role ENUM('student', 'alumni', 'admin') NOT NULL,
   is_verified BOOLEAN DEFAULT FALSE,
   is_active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_role (role),
-  INDEX idx_email (email)
+  INDEX idx_email (email),
+  INDEX idx_created_at (created_at)
 );
 
--- Profiles table
-CREATE TABLE profiles (
+-- =====================================================
+-- 2. STUDENTS TABLE
+-- =====================================================
+CREATE TABLE students (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL UNIQUE,
-  bio TEXT,
-  skills JSON,
-  company VARCHAR(255),
-  designation VARCHAR(255),
+  department VARCHAR(100),
   phone VARCHAR(20),
-  location VARCHAR(255),
-  profile_picture VARCHAR(255),
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  area_of_interest VARCHAR(255),
+  specialization VARCHAR(255),
+  passout_year INT,
+  linkedin VARCHAR(255),
+  resume VARCHAR(255),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_user_id (user_id),
+  INDEX idx_department (department),
+  INDEX idx_passout_year (passout_year)
+);
+
+-- =====================================================
+-- 3. ALUMNI TABLE
+-- =====================================================
+CREATE TABLE alumni (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL UNIQUE,
+  company VARCHAR(150),
+  designation VARCHAR(150),
+  years_of_experience INT DEFAULT 0,
+  place VARCHAR(100),
+  specialization VARCHAR(255),
+  passout_year INT,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_user_id (user_id),
+  INDEX idx_company (company),
+  INDEX idx_passout_year (passout_year)
+);
+
+-- =====================================================
+-- 4. ADMINS TABLE
+-- =====================================================
+CREATE TABLE admins (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL UNIQUE,
+  admin_role VARCHAR(100),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   INDEX idx_user_id (user_id)
 );
 
--- Alumni Profiles table
-CREATE TABLE alumni_profiles (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL UNIQUE,
-  graduation_year INT,
-  industry VARCHAR(255),
-  experience_years INT DEFAULT 0,
-  specialization VARCHAR(255),
-  mentoring_capacity INT DEFAULT 5,
-  availability JSON,
-  is_mentor_approved BOOLEAN DEFAULT FALSE,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  INDEX idx_user_id (user_id),
-  INDEX idx_is_mentor_approved (is_mentor_approved)
-);
-
--- Mentorship Requests table
+-- =====================================================
+-- 5. MENTORSHIP REQUESTS TABLE
+-- =====================================================
 CREATE TABLE mentorship_requests (
   id INT AUTO_INCREMENT PRIMARY KEY,
   student_id INT NOT NULL,
@@ -77,10 +94,13 @@ CREATE TABLE mentorship_requests (
   INDEX idx_student_id (student_id),
   INDEX idx_alumni_id (alumni_id),
   INDEX idx_status (status),
+  INDEX idx_created_at (created_at),
   UNIQUE KEY unique_active_request (student_id, alumni_id)
 );
 
--- Sessions table
+-- =====================================================
+-- 6. SESSIONS TABLE
+-- =====================================================
 CREATE TABLE sessions (
   id INT AUTO_INCREMENT PRIMARY KEY,
   request_id INT NOT NULL,
@@ -101,7 +121,10 @@ CREATE TABLE sessions (
   INDEX idx_student_id (student_id),
   INDEX idx_alumni_id (alumni_id),
   INDEX idx_status (status),
-  INDEX idx_session_date (session_date)
+  INDEX idx_session_date (session_date),
+  I=====================================================
+-- 7. RESOURCES TABLE
+-- =====================================================d_at (created_at)
 );
 
 -- Resources table
@@ -120,9 +143,9 @@ CREATE TABLE resources (
   FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE CASCADE,
   INDEX idx_session_id (session_id),
   INDEX idx_uploaded_by (uploaded_by)
-);
-
--- Feedback table
+);=====================================================
+-- 8. FEEDBACK TABLE
+-- =====================================================
 CREATE TABLE feedback (
   id INT AUTO_INCREMENT PRIMARY KEY,
   session_id INT NOT NULL,
@@ -142,11 +165,24 @@ CREATE TABLE feedback (
   INDEX idx_session_id (session_id),
   INDEX idx_from_user_id (from_user_id),
   INDEX idx_to_user_id (to_user_id),
+  INDEX idx_created_at (created_at),
   UNIQUE KEY unique_feedback (session_id, from_user_id, to_user_id)
 );
 
--- Create indexes for performance
-CREATE INDEX idx_created_at ON users(created_at);
-CREATE INDEX idx_created_at ON mentorship_requests(created_at);
-CREATE INDEX idx_created_at ON sessions(created_at);
-CREATE INDEX idx_created_at ON feedback(created_at);
+-- =====================================================
+-- 9. MESSAGES TABLE (CHAT FUNCTIONALITY)
+-- =====================================================
+CREATE TABLE messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  sender_id INT NOT NULL,
+  receiver_id INT NOT NULL,
+  message TEXT NOT NULL,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_sender_id (sender_id),
+  INDEX idx_receiver_id (receiver_id),
+  INDEX idx_created_at (created_at),
+  INDEX idx_conversation (sender_id, receiver_id, created_at)
+);
